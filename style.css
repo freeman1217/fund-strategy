@@ -112,3 +112,4 @@ td input[type=number] { width: 96px; text-align: right; }
 
 .site-foot { max-width: 1240px; margin: 0 auto; padding: 0 16px 40px; font-size: 12.5px; color: var(--text-secondary); border-top: 1px solid var(--line); }
 .site-foot p { margin: 10px 0 0; }
+.no-regime .feat-regime { display: none; }

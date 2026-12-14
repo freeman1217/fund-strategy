@@ -11,7 +11,9 @@
   const DASH_STRATS = ["dip_n", "dip_q", "dip_m", "kelly", "trim_q", "trim_m"];
   const COND_FOR = { dip_n: "n", dip_q: "q", dip_m: "m1", trim_q: "q", trim_m: "m1" };
 
-  const S = { items: [], demo: false, prices: {}, dash: null, generated: null };
+  const S = { items: [], demo: false, prices: {}, dash: null, generated: null, features: {} };
+  // 功能開關：公開版 manifest 可設 features.regime = false，隱藏所有盤勢相關介面（引擎預設不受盤勢影響）
+  const REG = () => S.features.regime !== false;
 
   // ---------- 小工具 ----------
   const store = {
@@ -30,7 +32,7 @@
       const m = await getJSON("data/manifest.json");
       const items = Array.isArray(m) ? m : m.items;
       if (items && items.length) {
-        S.items = items; S.generated = m.generated_at || null;
+        S.items = items; S.generated = m.generated_at || null; S.features = m.features || {};
         if (m.public_note) { $("#demo-banner").textContent = m.public_note; $("#demo-banner").hidden = false; }
         return;
       }
@@ -78,7 +80,7 @@
     { k: "kelly_frac", l: "Kelly 折數", t: "float" }, { k: "kelly_h", l: "評估持有天數 H", t: "int" },
     { k: "kelly_min_n", l: "最少事件數", t: "int" }, { k: "kelly_cap", l: "單次上限（占預備金）", t: "pct" },
     { k: "kelly_fallback", l: "事件不足時固定金額", t: "money" },
-    { g: "盤勢定義（多頭／盤整／空頭）" },
+    { g: "盤勢定義（多頭／盤整／空頭）", reg: true },
     { k: "r_basis", l: "判斷依據", t: "sel", o: [["ret", "N 日累積報酬"], ["ma", "均線的 N 日變化"]] },
     { k: "r_lb", l: "回看天數 N", t: "int" },
     { k: "r_bull", l: "≥ 此值為多頭", t: "pct" }, { k: "r_bear", l: "≤ 負此值為空頭", t: "pct" },
@@ -91,9 +93,16 @@
     { k: "m_up2", l: "月線正乖離第二級", t: "pct" }, { k: "m_sell2", l: "第二級賣出比例", t: "pct" },
     { k: "t_add_mode", l: "減碼策略的加碼方式", t: "sel", o: [["pct", "現金部位比例"], ["fixed", "固定金額"]] },
     { k: "t_add_pct1", l: "加碼投入現金比例（季線／月線第一級）", t: "pct" }, { k: "t_add_pct2", l: "月線第二級再加投入比例", t: "pct" },
-    { g: "依盤勢調整投入金額（倍數 × 原金額）" },
+    { g: "依盤勢調整投入金額（倍數 × 原金額）", reg: true },
     { k: "w_bull", l: "多頭倍數", t: "float" }, { k: "w_side", l: "盤整倍數", t: "float" }, { k: "w_bear", l: "空頭倍數", t: "float" },
   ];
+  // 盤勢相關欄位：從「盤勢定義」群組到「減碼」群組之前，以及「依盤勢調整」群組
+  function paramFields() {
+    if (REG()) return PARAM_FIELDS;
+    const out = []; let skip = false;
+    for (const f of PARAM_FIELDS) { if (f.g) skip = !!f.reg; if (!skip) out.push(f); }
+    return out;
+  }
   const regLabel = (p) => (p.r_basis === "ma" ? `${p.r_ma} 日均線 ${p.r_lb} 日變化` : `${p.r_lb} 日報酬`);
   const REG_NAME = { 1: "多頭", 0: "盤整", "-1": "空頭" }, REG_CLS = { 1: "b-bull", 0: "b-side", "-1": "b-bear" };
   function regBadge(r, chg, label) {
@@ -276,11 +285,11 @@
     const c = dashCfg();
     const strat = `<label>加碼／減碼策略<select id="d-strategy">${DASH_STRATS.map((k) => `<option value="${k}" ${k === c.strategy ? "selected" : ""}>${STRAT_NAMES[k]}</option>`).join("")}</select></label>`;
     const res = fieldHTML({ k: "reserve_initial", l: "預備金起始金額", t: "money" }, c.reserve_initial, "d");
-    const radj = fieldHTML({ k: "r_adjust", l: "建議加碼金額依盤勢倍數調整", t: "bool" }, c.params.r_adjust, "d");
-    $("#dash-form").innerHTML = strat + res + radj + PARAM_FIELDS.map((f) => fieldHTML(f, c.params[f.k], "d")).join("") +
+    const radj = REG() ? fieldHTML({ k: "r_adjust", l: "建議加碼金額依盤勢倍數調整", t: "bool" }, c.params.r_adjust, "d") : "";
+    $("#dash-form").innerHTML = strat + res + radj + paramFields().map((f) => fieldHTML(f, c.params[f.k], "d")).join("") +
       `<div class="group"></div><button class="btn" id="d-save">套用</button>`;
     $("#d-save").onclick = () => {
-      const params = Object.assign(readFields(PARAM_FIELDS, "d"), { r_adjust: $("#d-r_adjust").checked });
+      const params = Object.assign(readFields(paramFields(), "d"), { r_adjust: REG() && $("#d-r_adjust").checked });
       store.set(LS_DASH, { strategy: $("#d-strategy").value, reserve_initial: parseFloat($("#d-reserve_initial").value) || 0, params });
       renderDash();
     };
@@ -335,7 +344,7 @@
     $("#k-res").textContent = money(reserveLeft());
 
     const p = c.params;
-    const head = `<thead><tr><th>標的</th><th>最新價／淨值</th><th>${p.n_days} 日漲跌</th><th>月線乖離</th><th>季線乖離</th><th class="l">盤勢</th><th class="l">狀態（${STRAT_NAMES[c.strategy]}）</th><th>建議加碼／減碼</th><th class="l">已記錄（買為正、賣為負）</th></tr></thead>`;
+    const head = `<thead><tr><th>標的</th><th>最新價／淨值</th><th>${p.n_days} 日漲跌</th><th>月線乖離</th><th>季線乖離</th>${REG() ? '<th class="l">盤勢</th>' : ""}<th class="l">狀態（${STRAT_NAMES[c.strategy]}）</th><th>建議加碼／減碼</th><th class="l">已記錄（買為正、賣為負）</th></tr></thead>`;
     const lg = logs();
     const body = rows.map(({ it, st, s, amt, fired, kellyNote, sellFrac }) => {
       const hitN = st.status.n.cond, hitM = st.status.m1.cond, hitQ = st.status.q.cond;
@@ -350,7 +359,7 @@
         <td>${hitN ? `<span class="hit">${pct(st.ret_n)}</span>` : pct(st.ret_n)}</td>
         <td>${hitM ? `<span class="hit">${pct(st.dev_m)}</span>` : pct(st.dev_m)}</td>
         <td>${hitQ ? `<span class="hit">${pct(st.dev_q)}</span>` : pct(st.dev_q)}</td>
-        <td class="l">${regBadge(st.regime, st.regime_chg, regLabel(c.params))}${st.regime_allowed ? "" : `<small style="display:block;color:var(--warn);font-size:12px">此盤勢不加碼</small>`}</td>
+        ${REG() ? `<td class="l">${regBadge(st.regime, st.regime_chg, regLabel(c.params))}${st.regime_allowed ? "" : `<small style="display:block;color:var(--warn);font-size:12px">此盤勢不加碼</small>`}</td>` : ""}
         <td class="l">${badge}${kellyNote ? `<small style="display:block;color:var(--text-muted);font-size:12px">${esc(kellyNote)}</small>` : ""}</td>
         <td>${sug}</td>
         <td class="l">${buyCell}</td></tr>`;
@@ -385,15 +394,15 @@
     $("#detail").hidden = false;
     $("#detail-title").textContent = `${it.name}（${it.id}）近兩年價格與觸發點`;
     lineChart($("#detail-chart"), {
-      dates: sl(px.dates), yfmt: (v) => num(v, 2), markers, bands: regBands(sl(ind.reg)),
+      dates: sl(px.dates), yfmt: (v) => num(v, 2), markers, bands: REG() ? regBands(sl(ind.reg)) : [],
       series: [
         { name: "還原權值價格", color: "var(--series-1)", values: sl(px.adj) },
         { name: `${params.m_ma} 日均線（月線）`, color: "var(--series-2)", values: sl(ind.ma_m), width: 1.5 },
         { name: `${params.q_ma} 日均線（季線）`, color: "var(--series-3)", values: sl(ind.ma_q), width: 1.5 },
       ],
-      legendExtra: `<span><i style="background:var(--crit);height:8px;width:8px;border-radius:50%"></i>${STRAT_NAMES[c.strategy]} 觸發點</span>` + BAND_LEGEND,
+      legendExtra: `<span><i style="background:var(--crit);height:8px;width:8px;border-radius:50%"></i>${STRAT_NAMES[c.strategy]} 觸發點</span>` + (REG() ? BAND_LEGEND : ""),
     });
-    $("#detail-note").textContent = `觸發點依目前儀表板參數、盤勢限制與冷卻規則計算，共 ${markers.length} 次。底色為盤勢：${regLabel(params)} ≥ ${pct(params.r_bull, 1)} 為多頭、≤ −${pct(params.r_bear, 1)} 為空頭。`;
+    $("#detail-note").textContent = !REG() ? `觸發點依目前儀表板參數與冷卻規則計算，共 ${markers.length} 次。` : `觸發點依目前儀表板參數、盤勢限制與冷卻規則計算，共 ${markers.length} 次。底色為盤勢：${regLabel(params)} ≥ ${pct(params.r_bull, 1)} 為多頭、≤ −${pct(params.r_bear, 1)} 為空頭。`;
     $("#detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
@@ -425,11 +434,11 @@
     const it0 = S.items.find((x) => x.id === sv.id) || S.items[0];
     const sel = `<label>標的<select id="b-id">${S.items.map((x) => `<option value="${esc(x.id)}" ${x.id === it0.id ? "selected" : ""}>${esc(x.name)}（${x.custom ? "自訂" : esc(x.id)}）</option>`).join("")}</select></label>`;
     const dates = `<label>起始日<input type="date" id="b-start" value="${sv.start || ""}"></label><label>結束日<input type="date" id="b-end" value="${sv.end || ""}"></label>`;
-    const mode = sv.reg_mode || "both";
+    const mode = REG() ? sv.reg_mode || "both" : "off";
     const modeSel = `<label>盤勢資金調整<select id="b-reg-mode">${[["both", "兩者並列比較"], ["off", "只跑不考慮盤勢"], ["on", "只跑依盤勢調整"]].map(([a, b]) => `<option value="${a}" ${a === mode ? "selected" : ""}>${b}</option>`).join("")}</select></label>`;
-    const strats = `<div class="group">比較的策略</div>` + modeSel + Object.keys(STRAT_NAMES).map((k) => `<label class="chk"><input type="checkbox" data-st="${k}" ${(sv.strategies || Object.keys(STRAT_NAMES)).includes(k) ? "checked" : ""}>${STRAT_NAMES[k]}</label>`).join("");
+    const strats = `<div class="group">比較的策略</div>` + (REG() ? modeSel : "") + Object.keys(STRAT_NAMES).map((k) => `<label class="chk"><input type="checkbox" data-st="${k}" ${(sv.strategies || Object.keys(STRAT_NAMES)).includes(k) ? "checked" : ""}>${STRAT_NAMES[k]}</label>`).join("");
     if (!sv.params) Object.assign(v, costOf(it0));
-    $("#bt-form").innerHTML = sel + dates + strats + BT_FIELDS.map((f) => fieldHTML(f, v[f.k], "b")).join("") + PARAM_FIELDS.map((f) => fieldHTML(f, v[f.k], "b")).join("");
+    $("#bt-form").innerHTML = sel + dates + strats + BT_FIELDS.map((f) => fieldHTML(f, v[f.k], "b")).join("") + paramFields().map((f) => fieldHTML(f, v[f.k], "b")).join("");
     $("#b-id").onchange = () => {
       const it = S.items.find((x) => x.id === $("#b-id").value), c = costOf(it);
       for (const k of Object.keys(c)) { const el = $(`#b-${k}`); if (el) el.value = ["buy_fee", "sell_cost"].includes(k) ? +(c[k] * 100).toFixed(4) : c[k]; }
@@ -440,9 +449,9 @@
   let lastBt = null;
   async function runBt() {
     const id = $("#b-id").value, start = $("#b-start").value || null, end = $("#b-end").value || null;
-    const params = Object.assign(readFields(BT_FIELDS, "b"), readFields(PARAM_FIELDS, "b"));
+    const params = Object.assign(readFields(BT_FIELDS, "b"), readFields(paramFields(), "b"));
     const strategies = [...document.querySelectorAll("[data-st]")].filter((x) => x.checked).map((x) => x.dataset.st);
-    const regMode = $("#b-reg-mode").value;
+    const regMode = REG() ? $("#b-reg-mode").value : "off";
     store.set(LS_BT, { id, start, end, params, strategies, reg_mode: regMode });
     const px = await loadPrices(id);
     const need = Math.max(params.q_ma, params.m_ma, params.n_days, params.r_lb) + 20;
@@ -470,7 +479,7 @@
     const base = results[0].r;
     const series = results.map((x) => ({ name: x.name, color: STRAT_COLORS[x.k], values: x.r.wealth, dash: x.reg }));
     series.push({ name: "累計投入", color: "var(--text-secondary)", values: base.contrib, dash: true, width: 1.5 });
-    lineChart($("#bt-chart"), { dates: base.dates, series, bands: regBands(base.regime), legendExtra: BAND_LEGEND });
+    lineChart($("#bt-chart"), { dates: base.dates, series, bands: REG() ? regBands(base.regime) : [], legendExtra: REG() ? BAND_LEGEND : "" });
     const dca = results.find((x) => x.k === "dca" && !x.reg), others = results.filter((x) => x !== dca && x.k !== "bh");
     $("#bt-diff-panel").hidden = !(dca && others.length);
     if (dca && others.length) {
@@ -486,7 +495,7 @@
       lineChart($("#bt-cash"), { dates: base.dates, series: withCash.map((x) => ({ name: x.name, color: STRAT_COLORS[x.k], dash: x.reg, values: x.r.cash })) });
     }
     const it = S.items.find((x) => x.id === id);
-    $("#bt-chart-note").textContent = `${it.name}，${base.summary.start} 至 ${base.summary.end}。` + regimeNote(base.summary.regime_days, params) +
+    $("#bt-chart-note").textContent = `${it.name}，${base.summary.start} 至 ${base.summary.end}。` + (REG() ? regimeNote(base.summary.regime_days, params) : "") +
       (regMode !== "off" ? `虛線為依盤勢調整版本：定期投入與加碼金額乘上倍數（多頭 ×${params.w_bull}、盤整 ×${params.w_side}、空頭 ×${params.w_bear}），沒投完的錢留作現金、之後可再動用，總入帳金額與不考慮盤勢的版本相同。` : "") +
       (params.scenario === "monthly" && strategies.includes("bh") && strategies.includes("dca") ? "每月情境下長期持有與定期定額的做法相同，兩條線重疊。" : "") + kellyNote(results, params);
 
@@ -500,6 +509,7 @@
       ["觸發（多／盤／空）", (s) => (s.regime_triggers && s.n_triggers ? `${s.regime_triggers.bull}／${s.regime_triggers.side}／${s.regime_triggers.bear}` : "–")], ["加碼金額", (s) => money(s.signal_amount)],
       ["減碼次數", (s) => (s.n_sells ? s.n_sells : "–")], ["減碼賣出金額", (s) => (s.n_sells ? money(s.sell_amount) : "–")], ["期末剩餘現金", (s) => money(s.cash_left)],
     ];
+    if (!REG()) { const ix = cols.findIndex((c) => c && c[0] === "觸發（多／盤／空）"); if (ix >= 0) cols.splice(ix, 1); }
     const sw = (x) => `<i style="display:inline-block;width:14px;height:0;border-top:3px ${x.reg ? "dashed" : "solid"} ${STRAT_COLORS[x.k]};margin-right:6px;vertical-align:middle"></i>`;
     $("#bt-table").innerHTML = `<thead><tr><th>策略</th>${cols.map((c) => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>` +
       results.map((x) => `<tr><td>${sw(x)}${esc(x.name)}</td>${cols.map((c) => `<td>${c[1](x.r.summary)}</td>`).join("")}</tr>`).join("") + "</tbody>";
@@ -528,8 +538,8 @@
     if (!lastBt) return;
     const x = lastBt.results.find((q) => q.key === $("#bt-trade-sel").value); if (!x) return;
     const tr = x.r.trades;
-    $("#bt-trades").innerHTML = `<thead><tr><th>成交日</th><th class="l">類型</th><th>訊號日</th><th>金額</th><th>費用</th><th>價格</th><th>單位數</th><th>交易後現金</th><th>盤勢倍數</th><th class="l">備註</th></tr></thead><tbody>` +
-      tr.slice().reverse().slice(0, 400).map((t) => `<tr><td>${t.date}</td><td class="l">${KIND[t.kind]}</td><td>${t.signal_date || ""}</td><td>${money(t.amount)}</td><td>${num(t.fee, 0)}</td><td>${num(t.price, 2)}</td><td>${num(t.units, 3)}</td><td>${money(t.cash_after)}</td><td>${t.reg_w !== undefined ? "×" + t.reg_w : ""}</td><td class="l">${t.kind === "sell" ? `賣出持有 ${pct(t.sell_frac, 0)}` : t.add_pct !== undefined ? `投入現金 ${pct(t.add_pct, 0)}` : t.kelly_mode ? (t.kelly_mode === "kelly" ? `f*=${num(t.kelly_f, 3)}，n=${t.kelly_n}` : `固定金額，n=${t.kelly_n}`) : ""}</td></tr>`).join("") + "</tbody>";
+    $("#bt-trades").innerHTML = `<thead><tr><th>成交日</th><th class="l">類型</th><th>訊號日</th><th>金額</th><th>費用</th><th>價格</th><th>單位數</th><th>交易後現金</th>${REG() ? "<th>盤勢倍數</th>" : ""}<th class="l">備註</th></tr></thead><tbody>` +
+      tr.slice().reverse().slice(0, 400).map((t) => `<tr><td>${t.date}</td><td class="l">${KIND[t.kind]}</td><td>${t.signal_date || ""}</td><td>${money(t.amount)}</td><td>${num(t.fee, 0)}</td><td>${num(t.price, 2)}</td><td>${num(t.units, 3)}</td><td>${money(t.cash_after)}</td>${REG() ? `<td>${t.reg_w !== undefined ? "×" + t.reg_w : ""}</td>` : ""}<td class="l">${t.kind === "sell" ? `賣出持有 ${pct(t.sell_frac, 0)}` : t.add_pct !== undefined ? `投入現金 ${pct(t.add_pct, 0)}` : t.kelly_mode ? (t.kelly_mode === "kelly" ? `f*=${num(t.kelly_f, 3)}，n=${t.kelly_n}` : `固定金額，n=${t.kelly_n}`) : ""}</td></tr>`).join("") + "</tbody>";
   }
   function download(name, rows) {
     const csv = "﻿" + rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -553,6 +563,7 @@
       if (b.dataset.tab === "bt" && !lastBt) runBt();
     }));
     await loadManifest();
+    document.body.classList.toggle("no-regime", !REG());
     addCustomItems();
     if (S.generated) $("#foot-gen").textContent = `資料更新時間：${S.generated.replace("T", " ")}`;
     try { S.dash = await getJSON(S.demo ? "demo/dashboard.json" : "data/dashboard.json"); } catch (e) { S.dash = {}; }

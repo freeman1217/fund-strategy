@@ -1,0 +1,26 @@
+{
+  "reserve_initial": 100000,
+  "default_strategy": "dip_q",
+  "params": {
+    "n_days": 10,
+    "n_drop": 0.1,
+    "n_amount": 10000,
+    "q_ma": 60,
+    "q_dev": 0.1,
+    "q_amount": 10000,
+    "m_ma": 20,
+    "m_dev1": 0.1,
+    "m_amt1": 10000,
+    "m_dev2": 0.2,
+    "m_amt2": 20000,
+    "cooldown": 20,
+    "rearm": true,
+    "kelly_base": "q",
+    "kelly_frac": 0.5,
+    "kelly_h": 60,
+    "kelly_min_n": 20,
+    "kelly_cap": 0.5,
+    "kelly_fallback": 10000
+  },
+  "per_symbol": {}
+}

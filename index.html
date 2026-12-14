@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>基金投資策略網站</title>
+<meta name="claude:search" content="ETF 與共同基金的持有策略回測與每日加碼監控網站。可比較長期持有、定期定額、N 日跌幅、季線與月線乖離加碼、Kelly 加碼的績效，並在儀表板看每檔標的今天是否觸發加碼。介面為分頁式表格與折線圖。">
+<link rel="stylesheet" href="style.css?v=20261214b">
+</head>
+<body>
+<header class="top">
+  <div class="brand">基金投資策略網站<span class="sub">ETF 與共同基金：持有策略回測與每日加碼監控</span></div>
+  <nav id="tabs">
+    <button data-tab="dash" class="on">每日儀表板</button>
+    <button data-tab="bt">回測實驗室</button>
+    <button data-tab="lib">標的庫</button>
+    <button data-tab="doc">策略說明</button>
+  </nav>
+</header>
+<div id="demo-banner" class="banner" hidden>目前顯示的是<strong>模擬價格</strong>，只用來展示網站功能，不是任何真實標的的行情。FIDELab_Server 開始每日抓資料後會自動改用真實資料。</div>
+
+<main>
+<!-- 每日儀表板 -->
+<section id="tab-dash" class="tab on">
+  <div class="kpis">
+    <div class="kpi"><div class="k-label">今日觸發</div><div class="k-val" id="k-trig">–</div><div class="k-note" id="k-date"></div></div>
+    <div class="kpi"><div class="k-label">建議加碼合計</div><div class="k-val" id="k-amt">–</div><div class="k-note">依目前策略與預備金計算</div></div>
+    <div class="kpi"><div class="k-label">預備金餘額</div><div class="k-val" id="k-res">–</div><div class="k-note"><button class="link" id="btn-reserve">調整</button></div></div>
+  </div>
+
+  <details class="panel" id="track-panel">
+    <summary>追蹤清單：<span id="track-summary"></span></summary>
+    <div class="form inline track-mode">
+      <label class="chk"><input type="radio" name="track-mode" value="default">預設清單</label>
+      <label class="chk"><input type="radio" name="track-mode" value="custom">自訂</label>
+    </div>
+    <div class="form" id="track-list"></div>
+    <div id="custom-add" hidden>
+      <div class="form">
+        <div class="group">新增自訂標的（只存在這台裝置）</div>
+        <label>名稱<input type="text" id="c-name" placeholder="例如 元大高股息"></label>
+        <label>類型<select id="c-type"><option value="fund_tw">境內基金</option><option value="etf">ETF</option><option value="fund_offshore">境外基金</option></select></label>
+        <label>價格檔（CSV）<input type="file" id="c-file" accept=".csv,text/csv"></label>
+        <div class="group"></div>
+        <button class="btn" id="c-add">加入</button>
+      </div>
+      <p class="hint">CSV 需有 date 與 close 兩欄（日期格式 2026-12-11），有 adj_close 欄會優先用來算訊號。要讓伺服器每天自動更新，改在 FIDELab 執行 <code>update_data.py --add-fund 受益憑證代號</code> 或 <code>--add-etf 代號</code>。</p>
+    </div>
+  </details>
+
+  <details class="panel" id="dash-settings">
+    <summary>儀表板策略與參數</summary>
+    <div class="form" id="dash-form"></div>
+    <p class="hint">設定存在這台裝置的瀏覽器。觸發與冷卻期依歷史訊號計算，規則與回測相同。</p>
+  </details>
+
+  <div class="table-wrap"><table class="grid" id="dash-table"></table></div>
+  <p class="hint">價格與淨值為最近一個交易日；資料日期超過兩個營業日沒有更新會標示「資料過期」。勾選「已買」並填入金額後，預備金會扣除，紀錄存在這台裝置。</p>
+
+  <div class="panel" id="detail" hidden>
+    <div class="detail-head"><h3 id="detail-title"></h3><button class="link" id="detail-close">關閉</button></div>
+    <div id="detail-chart" class="chart"></div>
+    <p class="hint" id="detail-note"></p>
+  </div>
+
+  <details class="panel">
+    <summary>加碼紀錄</summary>
+    <div class="table-wrap"><table class="grid" id="log-table"></table></div>
+    <button class="btn ghost" id="btn-export-log">匯出 CSV</button>
+  </details>
+</section>
+
+<!-- 回測實驗室 -->
+<section id="tab-bt" class="tab">
+  <div class="bt-layout">
+    <div class="panel bt-ctrl">
+      <div class="form" id="bt-form"></div>
+      <button class="btn" id="bt-run">執行回測</button>
+    </div>
+    <div class="bt-out">
+      <div class="panel"><h3>資產變化</h3><div id="bt-chart" class="chart tall"></div><p class="hint" id="bt-chart-note"></p></div>
+      <div class="panel" id="bt-diff-panel"><h3>各加碼策略比定期定額多（少）多少</h3><div id="bt-diff" class="chart"></div><p class="hint">每天的總資產減去定期定額的總資產；兩者總投入相同，高於 0 代表該策略領先。</p></div>
+      <div class="panel" id="bt-cash-panel"><h3>現金部位</h3><div id="bt-cash" class="chart"></div><p class="hint">未投入的現金：預備金、定期投入沒用完的錢，以及減碼賣出的所得。減碼策略賣出後現金上升，加碼時下降。</p></div>
+      <div class="panel"><h3>績效比較</h3><div class="table-wrap"><table class="grid" id="bt-table"></table></div>
+        <p class="hint">XIRR 為資金加權年化報酬，分批投入時用它比較；時間加權報酬與最大回撤以單位淨值計算，不受入金時點影響。期末資產已扣除賣出成本。已清算或合併的基金不在資料內，結果有存活者偏誤。</p></div>
+      <details class="panel"><summary>交易明細</summary>
+        <div class="form inline"><label>策略<select id="bt-trade-sel"></select></label><button class="btn ghost" id="bt-export">匯出 CSV</button></div>
+        <div class="table-wrap"><table class="grid" id="bt-trades"></table></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- 標的庫 -->
+<section id="tab-lib" class="tab">
+  <div class="table-wrap"><table class="grid" id="lib-table"></table></div>
+  <p class="hint">伺服器追蹤的標的寫在 config/watchlist.csv（default 欄為 1 的是預設清單）。新增可直接編輯該檔，或執行 <code>update_data.py --add-fund 受益憑證代號</code>、<code>--add-etf 代號 --name 名稱</code>，下次排程跑完就會出現。臨時看的標的可在儀表板「追蹤清單 → 自訂」上傳價格檔。</p>
+</section>
+
+<!-- 策略說明 -->
+<section id="tab-doc" class="tab doc">
+  <h2>策略定義</h2>
+  <p>每個策略都由「基本投入」加上「加碼條件」組成。訊號一律用還原權值價格計算，避免除息日價格跳低被誤判為下跌。</p>
+  <table class="grid">
+    <thead><tr><th>代碼</th><th>策略</th><th>規則</th></tr></thead>
+    <tbody>
+      <tr><td>BH</td><td>長期持有</td><td>單筆情境期初一次投入；每月情境每月入帳立即投入（與定期定額相同）。</td></tr>
+      <tr><td>DCA</td><td>定期定額</td><td>每月扣款日（當月第一個不早於設定日的交易日）以當天價格買進。</td></tr>
+      <tr><td>DIP-N</td><td>N 日跌幅加碼</td><td>今日價格相對 N 個交易日前下跌超過 X%，動用預備金加碼固定金額。</td></tr>
+      <tr><td>DIP-Q</td><td>季線乖離加碼</td><td>價格低於 60 日均線超過 X%，加碼固定金額。</td></tr>
+      <tr><td>DIP-M</td><td>月線乖離分級加碼</td><td>價格低於 20 日均線超過 X1% 加碼 A1，超過 X2% 再加碼 A2。</td></tr>
+      <tr><td>TRIM-Q</td><td>季線乖離減碼</td><td>價格高於 60 日均線超過 Y%（預設 10%），賣出持有單位數的 S%（預設 20%），所得進現金部位；低於 60 日均線超過 X% 時加碼。</td></tr>
+      <tr><td>TRIM-M</td><td>月線乖離分級減碼</td><td>價格高於 20 日均線超過 Y1% 賣出 S1%，超過 Y2% 賣出 S2%；低於 20 日均線超過 X1%、X2% 分兩級加碼。</td></tr>
+      <tr><td>KELLY</td><td>Kelly 加碼</td><td>沿用上面任一觸發條件；金額 = f* × Kelly 折數 × 可用預備金，上限為單次上限比例。</td></tr>
+    </tbody>
+  </table>
+  <h2>盤勢定義</h2>
+  <p>沿用 kol-regime 的盤勢規則並參數化：每天用還原權值價格算 N 日累積報酬（預設 N = 20），≥ 10% 為多頭（牛市），≤ −10% 為空頭（熊市），其餘為盤整。也可改用「均線的 N 日變化」判斷。只用當天以前的價格，沒有前視問題。</p>
+  <p>「多頭／盤整／空頭時允許加碼」可以限制加碼只在特定盤勢觸發；預設三種都允許。被盤勢擋下的日子視為條件不成立，「需先解除」會在這些日子重新武裝。資料不足以判斷盤勢的期間不受限制。</p>
+  <h2>依盤勢調整投入金額</h2>
+  <p>每個策略都可以跑兩個版本比較：不考慮盤勢（原規則），和依盤勢調整。調整版的定期投入與加碼金額乘上該盤勢的倍數（預設多頭 ×0.5、盤整 ×1、空頭 ×1.5）。定期投入用前一交易日的盤勢判斷，因為下單當天的淨值還不知道；加碼用訊號日的盤勢，成交在其後。</p>
+  <p>兩個版本每月入帳的錢完全相同。倍數小於 1 時沒投完的錢留作現金計息，之後倍數大於 1 時再動用；現金不夠就投到現金用完為止。單筆情境下，調整版會把分期延長到錢投完。長期持有（單筆一次投入）不受影響，所以沒有調整版。</p>
+  <h2>減碼策略與現金部位</h2>
+  <p>減碼策略在正乖離時賣出持有部位的一定比例，賣出成本依標的設定扣除，所得進入現金部位並按現金利率計息。訊號日判斷、延遲日成交，與加碼相同；同一天先賣後買。減碼不受「允許加碼的盤勢」限制，也不乘盤勢倍數。</p>
+  <p>搭配的加碼有兩種方式：固定金額（沿用季線、月線加碼金額），或投入當下可用現金的比例（預設 30%，月線第二級再加 50%）。比例方式讓加碼金額隨現金部位放大，減碼累積的現金才會被用掉。回測另畫「現金部位」圖，交易明細列出每筆交易後的現金。</p>
+  <h2>冷卻期與重新觸發</h2>
+  <p>觸發後 K 個交易日內不再觸發。勾選「需先解除」時，條件必須先恢復正常一次，才能再觸發，避免同一波下跌天天加碼。</p>
+  <h2>Kelly 比例怎麼算</h2>
+  <p>每次觸發時，只用觸發日之前已經知道結果的歷史觸發事件：持有 H 個交易日報酬為正的比例是勝率 p，平均獲利除以平均虧損是賺賠比 b，f* = p − (1 − p) ÷ b。f* 小於等於 0 不加碼；事件數少於門檻時改用固定金額。事件數先套用冷卻期才計算，避免同一波下跌被重複計數。</p>
+  <h2>成交時點</h2>
+  <p>境內共同基金採遠期定價，淨值收盤後才公布，所以用 T 日淨值判斷、T+1 日淨值成交；境外基金可設 T+2。ETF 用 T 日收盤判斷、T+1 日收盤成交。每個標的的成交延遲與費用在標的庫設定。</p>
+  <h2>資金情境</h2>
+  <p>單筆情境：期初有 W 元；加碼策略先把 W 的基本投入比例分 K 個月投入，其餘放預備金。每月情境：每月入帳 C 元；加碼策略投入 C 的基本投入比例，其餘存入預備金。預備金與未投入現金按設定利率計息，期末未動用的現金計入總資產，所有策略拿到的錢與入帳時間都相同。</p>
+  <p>策略分類與其他交易策略請見交易策略學習網站（資金投入家族 D01–D05）。</p>
+</section>
+</main>
+<footer class="site-foot">
+  <p><strong>免責聲明：</strong>本網站為教學與研究用途的策略回測工具，所有訊號、建議金額與回測結果都由固定規則自動計算，不構成任何投資建議或特定基金、ETF 的推介。過去績效不代表未來報酬，投資前請自行評估風險。</p>
+  <p>資料來源：境內基金淨值取自投信投顧公會每日公告（政府資料開放平臺）；歷史價格與淨值取自 Yahoo Finance，僅供參考，請以各投信公告為準。加碼紀錄、預備金與自訂標的只存在您的瀏覽器，不會上傳。</p>
+  <p id="foot-gen"></p>
+</footer>
+
+<div id="tip" class="tip" hidden></div>
+<script src="engine.js?v=20261214b"></script>
+<script src="app.js?v=20261214b"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+[
+ {
+  "id": "DEMO-EQ",
+  "name": "模擬股票型標的",
+  "type": "demo",
+  "currency": "TWD",
+  "exec_lag": 1,
+  "buy_fee": 0.001425,
+  "min_fee": 20,
+  "sell_cost": 0.002425,
+  "first_date": "2012-01-02",
+  "last_date": "2026-12-11",
+  "demo": true
+ },
+ {
+  "id": "DEMO-DIV",
+  "name": "模擬高股息標的",
+  "type": "demo",
+  "currency": "TWD",
+  "exec_lag": 1,
+  "buy_fee": 0.001425,
+  "min_fee": 20,
+  "sell_cost": 0.002425,
+  "first_date": "2012-01-02",
+  "last_date": "2026-12-11",
+  "demo": true
+ },
+ {
+  "id": "DEMO-BOND",
+  "name": "模擬長天期債券標的",
+  "type": "demo",
+  "currency": "TWD",
+  "exec_lag": 1,
+  "buy_fee": 0.001425,
+  "min_fee": 20,
+  "sell_cost": 0.002425,
+  "first_date": "2012-01-02",
+  "last_date": "2026-12-11",
+  "demo": true
+ }
+]

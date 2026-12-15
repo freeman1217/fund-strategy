@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-15T07:40",
+ "generated_at": "2026-12-16T07:40",
  "edition": "public",
  "public_note": "公開版只使用投信投顧公會每日公告的淨值，自 2026-12-10 起逐日累積，目前資料天數不足，均線乖離與回測結果要累積數個月後才有意義。",
  "features": {
@@ -19,8 +19,8 @@
    "sell_cost": 0.0,
    "default": true,
    "first_date": "2026-12-11",
-   "last_date": "2026-12-14",
-   "rows": 2,
+   "last_date": "2026-12-15",
+   "rows": 3,
    "stale": false,
    "note": "境內股票型；申購費率依平台折扣自行設定"
   },
@@ -37,8 +37,8 @@
    "sell_cost": 0.0,
    "default": true,
    "first_date": "2026-12-11",
-   "last_date": "2026-12-14",
-   "rows": 2,
+   "last_date": "2026-12-15",
+   "rows": 3,
    "stale": false,
    "note": "境內股票型；Yahoo 英文名 UPAMC Optima，已用淨值核對"
   },
@@ -55,8 +55,8 @@
    "sell_cost": 0.0,
    "default": true,
    "first_date": "2026-12-10",
-   "last_date": "2026-12-11",
-   "rows": 2,
+   "last_date": "2026-12-14",
+   "rows": 3,
    "stale": false,
    "note": "投資海外，淨值晚一天公布，T+2 成交"
   },
@@ -73,8 +73,8 @@
    "sell_cost": 0.0,
    "default": true,
    "first_date": "2026-12-11",
-   "last_date": "2026-12-14",
-   "rows": 2,
+   "last_date": "2026-12-15",
+   "rows": 3,
    "stale": false,
    "note": "境內股票型"
   },
@@ -91,8 +91,8 @@
    "sell_cost": 0.0,
    "default": true,
    "first_date": "2026-12-11",
-   "last_date": "2026-12-14",
-   "rows": 2,
+   "last_date": "2026-12-15",
+   "rows": 3,
    "stale": false,
    "note": "境內股票型"
   },
@@ -109,8 +109,8 @@
    "sell_cost": 0.0,
    "default": true,
    "first_date": "2026-12-11",
-   "last_date": "2026-12-14",
-   "rows": 2,
+   "last_date": "2026-12-15",
+   "rows": 3,
    "stale": false,
    "note": "境內股票型"
   },
@@ -127,8 +127,8 @@
    "sell_cost": 0.0,
    "default": true,
    "first_date": "2026-12-11",
-   "last_date": "2026-12-14",
-   "rows": 2,
+   "last_date": "2026-12-15",
+   "rows": 3,
    "stale": false,
    "note": "境內股票型"
   }
